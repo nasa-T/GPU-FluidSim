@@ -912,7 +912,7 @@ __global__ void advect_kernel4(std::vector<FluidCell*> leaves, double& totMass) 
 	}
 }
 
-void launch_advect_kernel(int blocks, int threads, std::vector<FluidCell*> leaves, int step, bool& minSizeSmall, double minSize, float maxFracTraveled, double& thisMaxDensity, double& maxDensity, double& totMass, double& maxV, float dt) {
+/*void launch_advect_kernel(int blocks, int threads, std::vector<FluidCell*> leaves, int step, bool& minSizeSmall, double minSize, float maxFracTraveled, double& thisMaxDensity, double& maxDensity, double& totMass, double& maxV, float dt) {
 	if (step == 1) {
 		advect_kernel<<<blocks, threads>>>(leaves, minSizeSmall, minSize, maxFracTraveled, thisMaxDensity, maxDensity, maxV, dt);
 	} else if (step == 2) {
@@ -923,5 +923,5 @@ void launch_advect_kernel(int blocks, int threads, std::vector<FluidCell*> leave
 		advect_kernel4<<<blocks, threads>>>(leaves, totMass);
 	}
 	cudaDeviceSynchronize();
-}
+}*/
 

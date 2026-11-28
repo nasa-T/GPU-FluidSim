@@ -210,12 +210,12 @@ double fusionRateHe(double rho, double T, double Y) {
     return epsilon0 * rho * rho * Y * Y * Y * pow(T8, -3) * exp(-44.42/T8);
 }
 
-double opacity(double rho, double T, float X) {
+CUDA_HOST_DEVICE double opacity(double rho, double T, float X) {
     return 0.034;
 		//* (1.0 + X) + 4.34e21 * rho * pow(T, -3.5);
 }
 
-float opticalDepth(double kap, double rho, double width) {
+CUDA_HOST_DEVICE float opticalDepth(double kap, double rho, double width) {
     return kap*rho*width;
 }
 
@@ -262,5 +262,22 @@ class Simulator;
 
 extern "C" void launch_advect_kernel(int blocks, int threads, std::vector<FluidCell*> leaves, int step, bool& minSizeSmall, double minSize, float maxFracTraveled, long double& thisMaxDensity, long double& maxDensity, long double& totMass, double& maxV, float dt);  
 
+/*__global__ void advect_kernel(std::vector<FluidCell*> leaves, bool& minSizeSmall, double minSize, float maxFracTraveled, double& thisMaxDensity, double& maxDensity, double& maxV, float dt);
+__global__ void advect_kernel2(std::vector<FluidCell*> leaves);
+__global__ void advect_kernel3(std::vector<FluidCell*> leaves, bool& minSizeSmall, double minSize, double& thisMaxDensity, double& maxDensity, float dt);
+__global__ void advect_kernel4(std::vector<FluidCell*> leaves, double& totMass);
+
+void launch_advect_kernel(int blocks, int threads, std::vector<FluidCell*> leaves, int step, bool& minSizeSmall, double minSize, float maxFracTraveled, double& thisMaxDensity, double& maxDensity, double& totMass, double& maxV, float dt) {
+	if (step == 1) {
+		advect_kernel<<<blocks, threads>>>(leaves, minSizeSmall, minSize, maxFracTraveled, thisMaxDensity, maxDensity, maxV, dt);
+	} else if (step == 2) {
+		advect_kernel2<<<blocks, threads>>>(leaves);
+	} else if (step == 3) {
+		advect_kernel3<<<blocks, threads>>>(leaves, minSizeSmall, minSize, thisMaxDensity, maxDensity, dt);
+	} else if (step == 4) {
+		advect_kernel4<<<blocks, threads>>>(leaves, totMass);
+	}
+	cudaDeviceSynchronize();
+}*/
 
 

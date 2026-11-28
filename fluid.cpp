@@ -104,13 +104,13 @@ class FluidCell {
             nw = nullptr; ne = nullptr; sw = nullptr; se = nullptr;
         }
 
-        long double getCv() {
+        CUDA_HOST_DEVICE long double getCv() {
             double nonMet = (hydrogen+helium);
             return consts::r/(consts::HMol*hydrogen/nonMet+consts::HeMol*helium/nonMet)/(1.4-1);
         }
 
         CUDA_HOST_DEVICE long double getMass() {
-	    absorbChildProps();
+			absorbChildProps();
             return mass;
         }
 
@@ -127,7 +127,7 @@ class FluidCell {
         }
 
         CUDA_HOST_DEVICE long double getDensity() {
-	    absorbChildProps();
+			absorbChildProps();
             return mass/size;
         }
 
@@ -144,7 +144,7 @@ class FluidCell {
             return temperature;
         }
 
-        void setTemp(long double t) {
+        CUDA_HOST_DEVICE void setTemp(long double t) {
             temperature = t;
         }
 
@@ -255,7 +255,7 @@ class FluidCell {
             }
         }
 
-        long double gete(bool recalculate=true) {
+        CUDA_HOST_DEVICE long double gete(bool recalculate=true) {
             if (recalculate) {
                 // if (round(getDensity()*1000) == 0) e = 0;
                 // else 
@@ -292,27 +292,27 @@ class FluidCell {
             }
         }
 
-	void pressGrad(long double pg) {
-	    PG = pg;
-	}
+		void pressGrad(long double pg) {
+			PG = pg;
+		}
 	
         uint getDegenerate() {
             return degenerate;
         }
 
-        double getFusionEnergy() {
+        CUDA_HOST_DEVICE double getFusionEnergy() {
             return fusionE;
         }
 
-        void setFusionEnergy(double fE) {
+        CUDA_HOST_DEVICE void setFusionEnergy(double fE) {
             fusionE = fE;
         }
 
-        double getGravPotential() {
+        CUDA_HOST_DEVICE double getGravPotential() {
             return gravPotential;
         }
 
-        void setGravPotential(double u) {
+        CUDA_HOST_DEVICE void setGravPotential(double u) {
             gravPotential = u;
         }
 
@@ -415,7 +415,7 @@ class FluidCell {
             return ((nw != nullptr) || (ne != nullptr) || (sw != nullptr) || (se != nullptr));
         }
 
-        void absorbChildProps() {
+        CUDA_HOST_DEVICE void absorbChildProps() {
             if (isLeaf()) return;
             FluidCell *children[4] {nw, ne, sw, se};
             long double totMass = 0; 
@@ -478,7 +478,7 @@ class FluidCell {
             }
         }
 	
-        bool isLeaf() {
+        CUDA_HOST_DEVICE bool isLeaf() {
             return !(hasChildren());
         }
 
