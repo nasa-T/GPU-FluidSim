@@ -17,7 +17,7 @@
 #include <cassert>
 
 __device__ double getFlux2(FluidCell *cell, double dist, double boundary, double (*func)(FluidCell*), Direction dir, double totFlux, bool forceFarOff=true, bool farCell=false, void (*func2)(FluidCell*, double)=[](FluidCell *c, double m){c->newMass -= m;}) {
-	if (!std::isfinite(dist)) return 0;
+	if (!isfinite(dist)) return 0;
 	double flux = 0;
 	double leng = (dir == LEFT) || (dir == RIGHT) ? cell->getWidth() : cell->getHeight();
 	if (cell->hasChildren()) {
@@ -451,9 +451,6 @@ __global__ void advect_kernel(std::vector<FluidCell*> leaves, bool& minSizeSmall
 			vyFluxT = 0;
 			vyFluxB = 0;
 		}
-
-		float unX = 1 - unFluxR + unFluxL;
-		float unY = 1 - unFluxT + unFluxB;
 
 		double massFluxes[4] = {massFluxR, -massFluxL, massFluxT, -massFluxB};
 		double EFluxes[4] = {EFluxR, -EFluxL, EFluxT, -EFluxB};
@@ -912,7 +909,7 @@ __global__ void advect_kernel4(std::vector<FluidCell*> leaves, double& totMass) 
 	}
 }
 
-/*void launch_advect_kernel(int blocks, int threads, std::vector<FluidCell*> leaves, int step, bool& minSizeSmall, double minSize, float maxFracTraveled, double& thisMaxDensity, double& maxDensity, double& totMass, double& maxV, float dt) {
+void launch_advect_kernel(int blocks, int threads, std::vector<FluidCell*> leaves, int step, bool& minSizeSmall, double minSize, float maxFracTraveled, double& thisMaxDensity, double& maxDensity, double& totMass, double& maxV, float dt) {
 	if (step == 1) {
 		advect_kernel<<<blocks, threads>>>(leaves, minSizeSmall, minSize, maxFracTraveled, thisMaxDensity, maxDensity, maxV, dt);
 	} else if (step == 2) {
@@ -923,5 +920,5 @@ __global__ void advect_kernel4(std::vector<FluidCell*> leaves, double& totMass) 
 		advect_kernel4<<<blocks, threads>>>(leaves, totMass);
 	}
 	cudaDeviceSynchronize();
-}*/
+}
 

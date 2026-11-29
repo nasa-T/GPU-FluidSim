@@ -86,7 +86,7 @@ struct position {
         double x, y;
 };
 
-std::vector<std::string> split(std::string s, const std::string delimiter) {
+inline std::vector<std::string> split(std::string s, const std::string delimiter) {
     std::vector<std::string> tokens;
     std::string token;
     size_t last = 0; 
@@ -113,7 +113,7 @@ std::vector<std::string> split(std::string s, const std::string delimiter) {
 //     }
 // }
 
-double combinedCoolingFunction(double rho, double T) {
+inline double combinedCoolingFunction(double rho, double T) {
     // Constants
     const double C_mol = 1e-27; // Molecular cooling coefficient
     const double C_dust = 1e-25; // Dust cooling coefficient
@@ -148,7 +148,7 @@ double combinedCoolingFunction(double rho, double T) {
     return rho * rho * (Lambda_mol + Lambda_line + Lambda_dust);
 }
 
-double coolingFunction(double rho, double T, double Z) {
+inline double coolingFunction(double rho, double T, double Z) {
     // Constants
     const double C_H = 7.5e-19;     // Hydrogen cooling coefficient
     const double C_He = 9.1e-27;    // Helium cooling coefficient
@@ -198,26 +198,26 @@ double coolingFunction(double rho, double T, double Z) {
     return rho * rho * Lambda_net; // Cooling rate in erg/cm^3/s
 }
 
-double fusionRateH(double rho, double T, double X) {
+inline double fusionRateH(double rho, double T, double X) {
     const double epsilon0 = 1.07e-19; // J m^3 kg^-2 s^-1
     double T6 = T / 1e6; // Temperature in millions of Kelvin
     if (T6 < 4 || rho < 10) return 0; // No fusion below 1 million K
     return epsilon0 * rho * rho * X * X * pow(T6, 4);
 }
 
-double fusionRateHe(double rho, double T, double Y) {
+inline double fusionRateHe(double rho, double T, double Y) {
     const double epsilon0 = 5.1e8; // J m^3 kg^-2 s^-1
     double T8 = T / 1e8; // Temperature in hundreds of millions of Kelvin
     if (T8 < 1 || rho < 10) return 0; // No fusion below 1 million K
     return epsilon0 * rho * rho * Y * Y * Y * pow(T8, -3) * exp(-44.42/T8);
 }
 
-CUDA_HOST_DEVICE double opacity(double rho, double T, float X) {
+inline CUDA_HOST_DEVICE double opacity(double rho, double T, float X) {
     return 0.034;
 		//* (1.0 + X) + 4.34e21 * rho * pow(T, -3.5);
 }
 
-CUDA_HOST_DEVICE float opticalDepth(double kap, double rho, double width) {
+inline CUDA_HOST_DEVICE float opticalDepth(double kap, double rho, double width) {
     return kap*rho*width;
 }
 
@@ -230,7 +230,7 @@ struct Arrow {
     int endY = startY+dy;
 };
 
-void drawArrow(SDL_Renderer *renderer, Arrow arrow) {
+inline void drawArrow(SDL_Renderer *renderer, Arrow arrow) {
     SDL_RenderDrawLine(renderer, arrow.startX, arrow.startY, arrow.endX, arrow.endY);
     float theta;
     if ((arrow.endX-arrow.startX) == 0) {
@@ -262,10 +262,6 @@ struct Neighbors {
 class VelocityVector {
 	public:
         CUDA_HOST_DEVICE VelocityVector(double vx_ = 0, double vy_ = 0, double ax_ = 0, double ay_ = 0): vx(vx_), vy(vy_), ax(ax_), ay(ay_) {}
-		//CUDA_HOST_DEVICE VelocityVector operator+(VelocityVector& other);
-		//CUDA_HOST_DEVICE VelocityVector operator/(double d);
-		//CUDA_HOST_DEVICE VelocityVector operator-(VelocityVector& other);
-		//CUDA_HOST_DEVICE VelocityVector operator*(double d);
         CUDA_HOST_DEVICE VelocityVector operator+(VelocityVector& other) {
             VelocityVector added(this->vx + other.vx, this->vy + other.vy, other.ax, other.ay);
             return added;
@@ -283,10 +279,6 @@ class VelocityVector {
             return divided;
         }
 
-		//CUDA_HOST_DEVICE double getVx();
-		//CUDA_HOST_DEVICE double getVy();
-		//CUDA_HOST_DEVICE double getAx();
-		//CUDA_HOST_DEVICE double getAy();
         CUDA_HOST_DEVICE double getVx() {
             return vx;
         }
@@ -318,6 +310,30 @@ class VelocityVector {
 
 class FluidCell {
 	public:
+		//FluidCell::FluidCell(FluidCell *parent, uint32_t depth, uint32_t idx, double mass, double width, double height, double temp, float X=0.8, float Y=0.15, float Z=0.05);
+
+		FluidCell(FluidCell *parent, uint32_t depth, uint32_t idx, double mass, double width, double height, double temp, float X=0.8, float Y=0.15, float Z=0.05): parent(parent), depth(depth), index(idx), mass(mass), width(width), height(height), temperature(temp), nw(nullptr), ne(nullptr), sw(nullptr), se(nullptr) {
+
+			// size is the physical area
+			size = width * height;
+			density = mass/size;
+			setX(X);
+			setY(Y);
+			setZ(Z);
+			double nonMet = (hydrogen+helium);
+			double cv = consts::r/(consts::HMol*hydrogen/nonMet+consts::HeMol*helium/nonMet)/(1.4-1);
+			e = cv*temperature*density;
+			// std::cout << e << std::endl;
+			double kap = opacity(getDensity(),getTemp(false),getX());
+			double tau = opticalDepth(kap, getDensity(), sqrt(getSize()));
+			double rad_pressure = 1/3*consts::sig_sb*pow(temperature,4)/consts::c*(1 - exp(-tau));
+			pressure = (1.4-1)*e + rad_pressure;
+			velocity = VelocityVector();
+			neighbors = Neighbors();
+			gravPotential = 0;
+		}
+
+
 		//CUDA_HOST_DEVICE double getCv();
         CUDA_HOST_DEVICE double getCv() {
             double nonMet = (hydrogen+helium);
@@ -382,7 +398,8 @@ sqrt(getSize()));
             }
 
             double degen_pressure = 1/8*std::pow(3/consts::PI,1/3)*consts::h*consts::c*std::pow(getDensity()/consts::mH, 4/3);
-            pressure = std::max(degen_pressure, pressure);
+            //pressure = std::max(degen_pressure, pressure);
+            pressure = fmax(degen_pressure, pressure);
             if (pressure == degen_pressure) degenerate = 1;
             else degenerate = 0;
 
@@ -628,7 +645,8 @@ sqrt(getSize()));
             return !(hasChildren());
         }
 
-		FluidCell *nw, *ne, *sw, *se;
+		FluidCell *nw = nullptr; FluidCell *ne = nullptr;
+		FluidCell *sw = nullptr; FluidCell *se = nullptr;
         FluidCell *parent;
         uint32_t depth, index;
         VelocityVector newVelocity;
