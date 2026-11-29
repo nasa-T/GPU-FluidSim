@@ -17,10 +17,10 @@
 #include <chrono>
 #include <cassert>
 
-#include <cuda_runtime.h>
-#include <cuda.h>
+//#include <cuda_runtime.h>
+//#include <cuda.h>
 
-extern "C" void launch_advect_kernel(int blocks, int threads, std::vector<FluidCell*> leaves, int step, bool& minSizeSmall, double minSize, float maxFracTraveled, long double& thisMaxDensity, long double& maxDensity, long double& totMass, double& maxV, float dt);
+extern "C" void launch_advect_kernel(int blocks, int threads, std::vector<FluidCell*> leaves, int step, bool& minSizeSmall, double minSize, float maxFracTraveled, double& thisMaxDensity, double& maxDensity, double& totMass, double& maxV, float dt);
 
 class VelocityVector {
     public:
@@ -83,15 +83,15 @@ struct Neighbors {
 
 class FluidCell {
     public:
-        FluidCell(FluidCell *parent, uint32_t depth, uint32_t idx, long double mass, double width, double height, double temp, float X=0.8, float Y=0.15, float Z=0.05): parent(parent), depth(depth), index(idx), mass(mass), width(width), height(height), temperature(temp), nw(nullptr), ne(nullptr), sw(nullptr), se(nullptr) {
+        FluidCell(FluidCell *parent, uint32_t depth, uint32_t idx, double mass, double width, double height, double temp, float X=0.8, float Y=0.15, float Z=0.05): parent(parent), depth(depth), index(idx), mass(mass), width(width), height(height), temperature(temp), nw(nullptr), ne(nullptr), sw(nullptr), se(nullptr) {
             // size is the physical area
             size = width * height;
             density = mass/size;
             setX(X);
             setY(Y);
             setZ(Z);
-            long double nonMet = (hydrogen+helium);
-            long double cv = consts::r/(consts::HMol*hydrogen/nonMet+consts::HeMol*helium/nonMet)/(1.4-1);
+            double nonMet = (hydrogen+helium);
+            double cv = consts::r/(consts::HMol*hydrogen/nonMet+consts::HeMol*helium/nonMet)/(1.4-1);
             e = cv*temperature*density;
             // std::cout << e << std::endl;
 			double kap = opacity(getDensity(),getTemp(false),getX());
@@ -104,34 +104,34 @@ class FluidCell {
             nw = nullptr; ne = nullptr; sw = nullptr; se = nullptr;
         }
 
-        CUDA_HOST_DEVICE long double getCv() {
+        CUDA_HOST_DEVICE double getCv() {
             double nonMet = (hydrogen+helium);
             return consts::r/(consts::HMol*hydrogen/nonMet+consts::HeMol*helium/nonMet)/(1.4-1);
         }
 
-        CUDA_HOST_DEVICE long double getMass() {
-			absorbChildProps();
+        CUDA_HOST_DEVICE double getMass() {
+			//absorbChildProps();
             return mass;
         }
 
-        CUDA_HOST_DEVICE long double getSize() {
+        CUDA_HOST_DEVICE double getSize() {
             return size;
         }
 
-        CUDA_HOST_DEVICE long double getWidth() {
+        CUDA_HOST_DEVICE double getWidth() {
             return width;
         }
 
-        CUDA_HOST_DEVICE long double getHeight() {
+        CUDA_HOST_DEVICE double getHeight() {
             return height;
         }
 
-        CUDA_HOST_DEVICE long double getDensity() {
-			absorbChildProps();
+        CUDA_HOST_DEVICE double getDensity() {
+			//absorbChildProps();
             return mass/size;
         }
 
-        CUDA_HOST_DEVICE long double getTemp(bool recalculate=true) {
+        CUDA_HOST_DEVICE double getTemp(bool recalculate=true) {
             if (recalculate) {
                 // double cv = consts::r/consts::HMol/(1.4-1);
                 if (mass == 0) {
@@ -144,7 +144,7 @@ class FluidCell {
             return temperature;
         }
 
-        CUDA_HOST_DEVICE void setTemp(long double t) {
+        CUDA_HOST_DEVICE void setTemp(double t) {
             temperature = t;
         }
 
@@ -170,7 +170,7 @@ class FluidCell {
             pressure = p;
         }
 
-        CUDA_HOST_DEVICE void setMass(long double m) {
+        CUDA_HOST_DEVICE void setMass(double m) {
             if (m > 1e-8*getSize() && std::isfinite(m)) {
                 mass = m;
             } else {
@@ -255,7 +255,7 @@ class FluidCell {
             }
         }
 
-        CUDA_HOST_DEVICE long double gete(bool recalculate=true) {
+        CUDA_HOST_DEVICE double gete(bool recalculate=true) {
             if (recalculate) {
                 // if (round(getDensity()*1000) == 0) e = 0;
                 // else 
@@ -265,7 +265,7 @@ class FluidCell {
             return e;
         }
 	
-        CUDA_HOST_DEVICE void sete(long double energy) {
+        CUDA_HOST_DEVICE void sete(double energy) {
             if (mass > 0 && energy > 0) {
                 e = energy;
             } else {
@@ -275,14 +275,14 @@ class FluidCell {
             }
         }
         
-        CUDA_HOST_DEVICE long double getE(bool recalculate=false) {
+        CUDA_HOST_DEVICE double getE(bool recalculate=false) {
             // if (recalculate) {
             //     E = e + 1/2*getDensity()*velocity.getMag()*velocity.getMag();
             // }
             return E;
         }
 
-        CUDA_HOST_DEVICE void setE(long double energy) {
+        CUDA_HOST_DEVICE void setE(double energy) {
             if (mass > 0 && energy > 0) {
                 E = energy;
             } else {
@@ -292,7 +292,7 @@ class FluidCell {
             }
         }
 
-		void pressGrad(long double pg) {
+		void pressGrad(double pg) {
 			PG = pg;
 		}
 	
@@ -418,13 +418,13 @@ class FluidCell {
         CUDA_HOST_DEVICE void absorbChildProps() {
             if (isLeaf()) return;
             FluidCell *children[4] {nw, ne, sw, se};
-            long double totMass = 0; 
-            long double tote = 0;
-            long double totE = 0;
-            long double totFusE = 0;
-            long double avgX = 0;
-            long double avgY = 0;
-            long double avgZ = 0;
+            double totMass = 0; 
+            double tote = 0;
+            double totE = 0;
+            double totFusE = 0;
+            double avgX = 0;
+            double avgY = 0;
+            double avgZ = 0;
             double avgTemp = 0;
             double avgPressure = 0;
             double avgGravPotential = 0;
@@ -487,17 +487,17 @@ class FluidCell {
         uint32_t depth, index;
         VelocityVector newVelocity;
         VelocityVector newVelocityx, newVelocityy;
-        long double newMass, newE;
-        long double newMassx, newMassy, newEx, newEy;
+        double newMass, newE;
+        double newMassx, newMassy, newEx, newEy;
         float newX, newY, newZ;
         float newXx, newXy, newYx, newYy, newZx, newZy;
         float massODs, EODs; // overdraw scale
         bool shouldRefine = false;
         bool shouldCoarsen = false;
         bool refinedThisStep = false;
-	    long double PG = 0;
+	    double PG = 0;
     private:
-        long double mass, e, E;
+        double mass, e, E;
         double size, density, temperature, pressure, gravPotential, width, height, fusionE; 
         uint degenerate;
         int row, col;
@@ -707,7 +707,7 @@ class FluidGrid {
             //     double dist = pow(pow(width/2-5e8-xy.x,2) + pow(height/2-3e8-xy.y,2),0.5);
             //     double Tc = 2e6;
             //     // double Tc = 1e8;
-            //     long double mc = 3e21;
+            //     double mc = 3e21;
             //     // mass = dist < radius ? pow(1-dist/radius,3)*1e24/numCells : 1e18/numCells;
             //     mass = dist <= radius ? std::sin(consts::PI/2 * dist/radius)/(consts::PI *dist/radius) * mc/numCells : 1e15/numCells;
 			// 		//1e-8*cell->getSize();
@@ -1237,7 +1237,7 @@ class FluidGrid {
                 }
 
                 if (newV.getMag()*getdt()/cell->getWidth() > 4) {
-                    long double factor = 4/(newV.getMag()*getdt()/cell->getWidth());
+                    double factor = 4/(newV.getMag()*getdt()/cell->getWidth());
                     newV.setVx(newV.getVx()*factor);
                     newV.setVy(newV.getVy()*factor);
                 }
@@ -1378,7 +1378,7 @@ class FluidGrid {
                     pressR = cellR->getPressure(true);
                     vR = cellR->getVelocity();
                 }
-                long double mass = cell->getMass();
+                double mass = cell->getMass();
 
                 double pressure = cell->getPressure();
                 double E = cell->getE(false);
@@ -1456,7 +1456,7 @@ class FluidGrid {
             }
         }
 
-        long double radiativeTransfer(FluidCell *cell) {
+        double radiativeTransfer(FluidCell *cell) {
             FluidCell *cellT = cell->getTop();
             FluidCell *cellB = cell->getBottom();
             FluidCell *cellL = cell->getLeft();
@@ -1525,7 +1525,7 @@ class FluidGrid {
                 distR = (cell->getWidth()/2 + cellR->nw->getWidth()/2);
             } 
 
-            long double D, Dr, Dl, Dt, Db, Dr2, Dl2, Dt2, Db2;
+            double D, Dr, Dl, Dt, Db, Dr2, Dl2, Dt2, Db2;
             double kap, kapR, kapL, kapT, kapB, tau, tauR, tauL, tauT, tauB;
 
             kap = opacity(density,temp,X);
@@ -1557,9 +1557,9 @@ class FluidGrid {
             Dt2 = ((distT - cell->getHeight()/2) * D + cell->getHeight()/2 * Dt) / distT;
             Db2 = ((distB - cell->getHeight()/2) * D + cell->getHeight()/2 * Db) / distB;
 
-            long double dEx = (Dr2*(tempR-temp)/distR - Dl2*(temp-tempL)/distL)/cell->getWidth();
-            long double dEy = (Dt2*(tempT-temp)/distT - Db2*(temp-tempB)/distB)/cell->getHeight();
-            long double dE = dEx + dEy;
+            double dEx = (Dr2*(tempR-temp)/distR - Dl2*(temp-tempL)/distL)/cell->getWidth();
+            double dEy = (Dt2*(tempT-temp)/distT - Db2*(temp-tempB)/distB)/cell->getHeight();
+            double dE = dEx + dEy;
 
             if (dE*getdt() > 1e15) {
                 printID(getID(cell->depth, cell->index));
@@ -1574,11 +1574,11 @@ class FluidGrid {
 
         void advect() {
             bool minSizeSmall = true; 
-            long double thisMaxDensity = 0;
+            double thisMaxDensity = 0;
             maxV = 0;
             // avgFracTraveled = 0;
             // std::cout << "advect\n";
-			int threadsPerBlock = 256;
+			int threadsPerBlock = 128;
 			int totThreads = std::min((int) pow(4,maxDepth), (int) leafCells.size());
 			int blocks = totThreads / threadsPerBlock + 1;
 			
@@ -1602,16 +1602,16 @@ class FluidGrid {
             FluidCell *cellT = cell->getTop();
             FluidCell *cellB = cell->getBottom();
             cellR->absorbChildProps(); cellL->absorbChildProps(); cellT->absorbChildProps(); cellB->absorbChildProps();
-            // long double mass = cell->getMass();
-            // long double massR = cellR->getMass();
-            // long double massL = cellL->getMass();
-            // long double massT = cellT->getMass();
-            // long double massB = cellB->getMass();
-            long double density = cell->getDensity();
-            long double densityR = cellR->getDensity();
-            long double densityL = cellL->getDensity();
-            long double densityT = cellT->getDensity();
-            long double densityB = cellB->getDensity();
+            // double mass = cell->getMass();
+            // double massR = cellR->getMass();
+            // double massL = cellL->getMass();
+            // double massT = cellT->getMass();
+            // double massB = cellB->getMass();
+            double density = cell->getDensity();
+            double densityR = cellR->getDensity();
+            double densityL = cellL->getDensity();
+            double densityT = cellT->getDensity();
+            double densityB = cellB->getDensity();
 
             if (abs(densityR - density)/density > refineThresh) {
                 cell->shouldRefine = true;
@@ -1819,8 +1819,8 @@ class FluidGrid {
         FluidCell *root;
         std::map<uint64_t,FluidCell*> idToCell;
         std::vector<FluidCell*> leafCells;
-        long double maxDensity;
-        long double totMass, tote;
+        double maxDensity;
+        double totMass, tote;
 };
 
 class Simulator {
@@ -2132,13 +2132,13 @@ class Simulator {
             for (auto &pair : grid->getIDMap()) {
                 uint64_t ID = pair.first;
                 FluidCell *cell = pair.second;
-                long double mass = cell->getMass();
-                long double pressure = cell->getPressure(false);
-                long double density = cell->getDensity();
-                long double temperature = cell->getTemp(false);
-                long double gravPotential = cell->getGravPotential();
-                long double e = cell->gete(false);
-                long double fusion = cell->getFusionEnergy();
+                double mass = cell->getMass();
+                double pressure = cell->getPressure(false);
+                double density = cell->getDensity();
+                double temperature = cell->getTemp(false);
+                double gravPotential = cell->getGravPotential();
+                double e = cell->gete(false);
+                double fusion = cell->getFusionEnergy();
                 output << "//" << ID << ":" << density << "," << cell->getX() << "," << cell->getY() << "," << cell->getZ() << "," << temperature << "," << pressure << "," << e << "," << gravPotential << "," << fusion;
             }
             output << "\nt:" << t;

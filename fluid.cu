@@ -3,8 +3,8 @@
 #include <sstream>
 #include <iomanip>
 #include <fstream>
-//#include "fluid.h"
-#include "fluid.cpp"
+#include "fluid.h"
+//#include "fluid.cpp"
 
 #include <map>
 #include <string>
@@ -16,7 +16,7 @@
 #include <chrono>
 #include <cassert>
 
-__device__ double getFlux2(FluidCell *cell, double dist, double boundary, long double (*func)(FluidCell*), Direction dir, double totFlux, bool forceFarOff=true, bool farCell=false, void (*func2)(FluidCell*, double)=[](FluidCell *c, double m){c->newMass -= m;}) {
+__device__ double getFlux2(FluidCell *cell, double dist, double boundary, double (*func)(FluidCell*), Direction dir, double totFlux, bool forceFarOff=true, bool farCell=false, void (*func2)(FluidCell*, double)=[](FluidCell *c, double m){c->newMass -= m;}) {
 	if (!std::isfinite(dist)) return 0;
 	double flux = 0;
 	double leng = (dir == LEFT) || (dir == RIGHT) ? cell->getWidth() : cell->getHeight();
@@ -180,7 +180,7 @@ __global__ void advect_kernel(std::vector<FluidCell*> leaves, bool& minSizeSmall
 					XFluxR += getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getX()*c->getMass();}, dir, 0);
 					YFluxR += getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getY()*c->getMass();}, dir, 0);
 					ZFluxR += getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getZ()*c->getMass();}, dir, 0);
-					unFluxR += getFlux2(nextCell, dist, face, [](FluidCell *c) {return (long double) 1;}, dir, 0);
+					unFluxR += getFlux2(nextCell, dist, face, [](FluidCell *c) {return (double) 1;}, dir, 0);
 				}
 				
 			} else {
@@ -203,7 +203,7 @@ __global__ void advect_kernel(std::vector<FluidCell*> leaves, bool& minSizeSmall
 				XFluxR = getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getX()*c->getMass();}, dir, 0);
 				YFluxR = getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getY()*c->getMass();}, dir, 0);
 				ZFluxR = getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getZ()*c->getMass();}, dir, 0);
-				unFluxR = getFlux2(nextCell, dist, face, [](FluidCell *c) {return (long double) 1;}, dir, 0);
+				unFluxR = getFlux2(nextCell, dist, face, [](FluidCell *c) {return (double) 1;}, dir, 0);
 			}
 			// std::cout << massFluxR << std::endl;
 			if (vxR < 0) {
@@ -244,7 +244,7 @@ __global__ void advect_kernel(std::vector<FluidCell*> leaves, bool& minSizeSmall
 					XFluxL += getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getX()*c->getMass();}, dir, 0);
 					YFluxL += getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getY()*c->getMass();}, dir, 0);
 					ZFluxL += getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getZ()*c->getMass();}, dir, 0);
-					unFluxL += getFlux2(nextCell, dist, face, [](FluidCell *c) {return (long double) 1;}, dir, 0);
+					unFluxL += getFlux2(nextCell, dist, face, [](FluidCell *c) {return (double) 1;}, dir, 0);
 				}
 			} else {
 				if (vxL < 0) {
@@ -266,7 +266,7 @@ __global__ void advect_kernel(std::vector<FluidCell*> leaves, bool& minSizeSmall
 				XFluxL = getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getX()*c->getMass();}, dir, 0);
 				YFluxL = getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getY()*c->getMass();}, dir, 0);
 				ZFluxL = getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getZ()*c->getMass();}, dir, 0);
-				unFluxL = getFlux2(nextCell, dist, face, [](FluidCell *c) {return (long double) 1;}, dir, 0);
+				unFluxL = getFlux2(nextCell, dist, face, [](FluidCell *c) {return (double) 1;}, dir, 0);
 			}
 			if (vxL < 0) {
 				massFluxL *= -1;
@@ -304,7 +304,7 @@ __global__ void advect_kernel(std::vector<FluidCell*> leaves, bool& minSizeSmall
 					XFluxT += getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getX()*c->getMass();}, dir, 0);
 					YFluxT += getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getY()*c->getMass();}, dir, 0);
 					ZFluxT += getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getZ()*c->getMass();}, dir, 0);
-					unFluxT += getFlux2(nextCell, dist, face, [](FluidCell *c) {return (long double) 1;}, dir, 0);
+					unFluxT += getFlux2(nextCell, dist, face, [](FluidCell *c) {return (double) 1;}, dir, 0);
 				}
 				
 			} else {
@@ -326,7 +326,7 @@ __global__ void advect_kernel(std::vector<FluidCell*> leaves, bool& minSizeSmall
 				XFluxT = getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getX()*c->getMass();}, dir, 0);
 				YFluxT = getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getY()*c->getMass();}, dir, 0);
 				ZFluxT = getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getZ()*c->getMass();}, dir, 0);
-				unFluxT = getFlux2(nextCell, dist, face, [](FluidCell *c) {return (long double) 1;}, dir, 0);
+				unFluxT = getFlux2(nextCell, dist, face, [](FluidCell *c) {return (double) 1;}, dir, 0);
 			}
 			if (vyT < 0) {
 				massFluxT *= -1;
@@ -365,7 +365,7 @@ __global__ void advect_kernel(std::vector<FluidCell*> leaves, bool& minSizeSmall
 					XFluxB += getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getX()*c->getMass();}, dir, 0);
 					YFluxB += getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getY()*c->getMass();}, dir, 0);
 					ZFluxB += getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getZ()*c->getMass();}, dir, 0);
-					unFluxB += getFlux2(nextCell, dist, face, [](FluidCell *c) {return (long double) 1;}, dir, 0);
+					unFluxB += getFlux2(nextCell, dist, face, [](FluidCell *c) {return (double) 1;}, dir, 0);
 				}
 				
 			} else {
@@ -387,7 +387,7 @@ __global__ void advect_kernel(std::vector<FluidCell*> leaves, bool& minSizeSmall
 				XFluxB = getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getX()*c->getMass();}, dir, 0);
 				YFluxB = getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getY()*c->getMass();}, dir, 0);
 				ZFluxB = getFlux2(nextCell, dist, face, [](FluidCell *c) {return c->getZ()*c->getMass();}, dir, 0);
-				unFluxB = getFlux2(nextCell, dist, face, [](FluidCell *c) {return (long double) 1;}, dir, 0);
+				unFluxB = getFlux2(nextCell, dist, face, [](FluidCell *c) {return (double) 1;}, dir, 0);
 			}
 			if (vyB < 0) {
 				massFluxB *= -1;

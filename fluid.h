@@ -10,9 +10,11 @@
 #if defined(__CUDACC__)
     // If compiled with NVCC, keep the CUDA specifiers
     #define CUDA_HOST_DEVICE __host__ __device__
+    #define CUDA_NOINLINE __noinline__
 #else
     // If compiled with g++, clang, or MSVC, erase them
     #define CUDA_HOST_DEVICE
+    #define CUDA_NOINLINE
 #endif
 
 namespace consts {
@@ -252,15 +254,411 @@ struct xyPos {
     double x, y;
 };
 
-struct Neighbors;
-class VelocityVector;
 class FluidCell;
+struct Neighbors {
+    FluidCell *top, *bottom, *left, *right = nullptr;
+};
+
+class VelocityVector {
+	public:
+        CUDA_HOST_DEVICE VelocityVector(double vx_ = 0, double vy_ = 0, double ax_ = 0, double ay_ = 0): vx(vx_), vy(vy_), ax(ax_), ay(ay_) {}
+		//CUDA_HOST_DEVICE VelocityVector operator+(VelocityVector& other);
+		//CUDA_HOST_DEVICE VelocityVector operator/(double d);
+		//CUDA_HOST_DEVICE VelocityVector operator-(VelocityVector& other);
+		//CUDA_HOST_DEVICE VelocityVector operator*(double d);
+        CUDA_HOST_DEVICE VelocityVector operator+(VelocityVector& other) {
+            VelocityVector added(this->vx + other.vx, this->vy + other.vy, other.ax, other.ay);
+            return added;
+        }
+        CUDA_HOST_DEVICE VelocityVector operator/(double d) {
+            VelocityVector divided(this->vx/d, this->vy/d, ax, ay);
+            return divided;
+        }
+        CUDA_HOST_DEVICE VelocityVector operator-(VelocityVector& other) {
+            VelocityVector subtracted(this->vx - other.vx, this->vy - other.vy, other.ax, other.ay);
+            return subtracted;
+        }
+        CUDA_HOST_DEVICE VelocityVector operator*(double d) {
+            VelocityVector divided(this->vx*d, this->vy*d, ax, ay);
+            return divided;
+        }
+
+		//CUDA_HOST_DEVICE double getVx();
+		//CUDA_HOST_DEVICE double getVy();
+		//CUDA_HOST_DEVICE double getAx();
+		//CUDA_HOST_DEVICE double getAy();
+        CUDA_HOST_DEVICE double getVx() {
+            return vx;
+        }
+        CUDA_HOST_DEVICE double getVy() {
+            return vy;
+        }
+        CUDA_HOST_DEVICE double getAx() {
+            return ax;
+        }
+        CUDA_HOST_DEVICE double getAy() {
+            return ay;
+        }
+
+		void setVx(double v);
+		void setVy(double v);
+		void accelerate();
+		//CUDA_HOST_DEVICE double getMag();
+        CUDA_HOST_DEVICE double getMag() {
+            return std::sqrt(getVx()*getVx()+getVy()*getVy());
+            // return pow(vx*vx+vy*vy,1/2);
+        }
+
+	private:
+		double vx, vy, ax, ay;
+
+
+};
+
+
+class FluidCell {
+	public:
+		//CUDA_HOST_DEVICE double getCv();
+        CUDA_HOST_DEVICE double getCv() {
+            double nonMet = (hydrogen+helium);
+            return consts::r/(consts::HMol*hydrogen/nonMet+consts::HeMol*helium/nonMet)/(1.4-1);
+        }
+
+		//CUDA_HOST_DEVICE double getMass();
+        CUDA_HOST_DEVICE double getMass() {
+            //absorbChildProps();
+            return mass;
+        }
+
+		//CUDA_HOST_DEVICE double getSize();
+        CUDA_HOST_DEVICE double getSize() {
+            return size;
+        }
+
+		//CUDA_HOST_DEVICE double getWidth();
+        CUDA_HOST_DEVICE double getWidth() {
+            return width;
+        }
+
+		//CUDA_HOST_DEVICE double getHeight();
+        CUDA_HOST_DEVICE double getHeight() {
+            return height;
+        }
+
+		//CUDA_HOST_DEVICE double getDensity();
+        CUDA_HOST_DEVICE double getDensity() {
+            //absorbChildProps();
+            return mass/size;
+        }
+
+        CUDA_HOST_DEVICE double getTemp(bool recalculate=true) {
+            if (recalculate) {
+                // double cv = consts::r/consts::HMol/(1.4-1);
+                if (mass == 0) {
+                    // std::cout << mass << std::endl;
+                    temperature = 0;
+                } else {
+                    temperature = gete(false)/(getDensity()*getCv());
+                }
+            }
+            return temperature;
+        }
+
+		//CUDA_HOST_DEVICE void setTemp(double t);
+        CUDA_HOST_DEVICE void setTemp(double t) {
+            temperature = t;
+        }
+
+		//CUDA_HOST_DEVICE double getPressure(bool recalculate=true);
+        CUDA_HOST_DEVICE CUDA_NOINLINE double getPressure(bool recalculate=true) {
+            // double oldPressure = pressure;
+            if (recalculate) {
+                // pressure = getDensity()/consts::HMol * consts::r * getTemp();
+                double kap = opacity(getDensity(),getTemp(false),getX());
+                double tau = opticalDepth(kap, getDensity(),
+sqrt(getSize()));
+                double rad_pressure = 1/3*consts::sig_sb*pow(temperature,4)/consts::c*(1 - exp(-tau));
+                pressure = (1.4 - 1)*gete(false) + rad_pressure;
+            }
+
+            double degen_pressure = 1/8*std::pow(3/consts::PI,1/3)*consts::h*consts::c*std::pow(getDensity()/consts::mH, 4/3);
+            pressure = std::max(degen_pressure, pressure);
+            if (pressure == degen_pressure) degenerate = 1;
+            else degenerate = 0;
+
+            return pressure;
+        }
+
+		//CUDA_HOST_DEVICE void setPressure(double p);
+        CUDA_HOST_DEVICE void setPressure(double p) {
+            pressure = p;
+        }
+
+		//CUDA_HOST_DEVICE void setMass(double m);
+        CUDA_HOST_DEVICE void setMass(double m) {
+            if (m > 1e-8*getSize() && std::isfinite(m)) {
+                mass = m;
+            } else {
+                mass = 1e-8*getSize();
+                // e = 0;
+                // E = 0;
+                // pressure = 0;
+                // temperature = 0;
+            }
+        }
+
+		void addMass(double m);
+		//CUDA_HOST_DEVICE float getX();
+		CUDA_HOST_DEVICE float getX() {
+            // hydrogen = hydrogen/(hydrogen+helium+metals);
+            return hydrogen;
+        }
+
+		//CUDA_HOST_DEVICE void setX(float h);
+        CUDA_HOST_DEVICE void setX(float h) {
+            if (h < 0) hydrogen = 0;
+            else if (h > 1) hydrogen = 1;
+            else hydrogen = h;
+            // if (round(mass) > 0) {
+
+            // } else {
+            //     // std::cout << mass << " " << h << std::endl;
+            //     hydrogen = 0;
+            //     // hydrogen = h;
+            // }
+
+        }
+
+		//CUDA_HOST_DEVICE float getY();
+        CUDA_HOST_DEVICE float getY() {
+            // helium = helium/(hydrogen+helium+metals);
+            return helium;
+        }
+
+		//CUDA_HOST_DEVICE void setY(float h);
+        CUDA_HOST_DEVICE void setY(float he) {
+            if (he < 0) helium = 0;
+            else if (he > 1) helium = 1;
+            else helium = he;
+            // if (round(mass) > 0) {
+
+            // } else {
+            //     helium = 0;
+            //     // helium = he;
+            // }
+        }
+
+		//CUDA_HOST_DEVICE float getZ();
+		CUDA_HOST_DEVICE float getZ() {
+            // metals = 1 - hydrogen - helium;
+            // metals = metals/(hydrogen+helium+metals);
+            return metals;
+        }
+
+		//CUDA_HOST_DEVICE void setZ(float h);
+        CUDA_HOST_DEVICE void setZ(float Z) {
+            if (Z < 0) metals = 0;
+            else if (Z > 1) metals = 1;
+            else metals = Z;
+
+        }
+
+		void HtoHe(float dX);
+		void HetoZ(float dY);
+		//CUDA_HOST_DEVICE double gete(bool recalculate=true);
+        CUDA_HOST_DEVICE double gete(bool recalculate=true) {
+            if (recalculate) {
+                // if (round(getDensity()*1000) == 0) e = 0;
+                // else
+                e = getCv()*getTemp(false)*getDensity();
+                // e = E - 1/2*getDensity()*velocity.getMag()*velocity.getMag();
+            }
+            return e;
+        }
+
+		//CUDA_HOST_DEVICE void sete(double energy);
+        CUDA_HOST_DEVICE void sete(double energy) {
+            if (mass > 0 && energy > 0) {
+                e = energy;
+            } else {
+                e = 0;
+                // mass = 0;
+                // E = 0;
+            }
+        }
+
+		//CUDA_HOST_DEVICE double getE(bool recalculate=true);
+		CUDA_HOST_DEVICE double getE(bool recalculate=false)
+{
+            // if (recalculate) {
+            //     E = e + 1/2*getDensity()*velocity.getMag()*velocity.getMag();
+            // }
+            return E;
+        }
+
+		//CUDA_HOST_DEVICE void setE(double energy);
+        CUDA_HOST_DEVICE void setE(double energy) {
+            if (mass > 0 && energy > 0) {
+                E = energy;
+            } else {
+                E = 0;
+                // mass = 0;
+                // e = 0;
+            }
+        }
+
+		void pressGrad(double pg);
+		uint getDegenerate();
+		//CUDA_HOST_DEVICE double getFusionEnergy();
+        CUDA_HOST_DEVICE double getFusionEnergy() {
+            return fusionE;
+        }
+
+		//CUDA_HOST_DEVICE void setFusionEnergy(double fE);
+        CUDA_HOST_DEVICE void setFusionEnergy(double fE) {
+            fusionE = fE;
+        }
+
+		//CUDA_HOST_DEVICE double getGravPotential();
+        CUDA_HOST_DEVICE double getGravPotential() {
+            return gravPotential;
+        }
+
+		//CUDA_HOST_DEVICE void setGravPotential(double u);
+        CUDA_HOST_DEVICE void setGravPotential(double u) {
+            gravPotential = u;
+        }
+
+		//CUDA_HOST_DEVICE FluidCell *getRight();
+		//CUDA_HOST_DEVICE FluidCell *getLeft();
+		//CUDA_HOST_DEVICE FluidCell *getTop();
+		//CUDA_HOST_DEVICE FluidCell *getBottom();
+        CUDA_HOST_DEVICE FluidCell *getRight() {
+            return neighbors.right;
+        }
+        CUDA_HOST_DEVICE FluidCell *getLeft() {
+            return neighbors.left;
+        }
+        CUDA_HOST_DEVICE FluidCell *getTop() {
+            return neighbors.top;
+        }
+        CUDA_HOST_DEVICE FluidCell *getBottom() {
+            return neighbors.bottom;
+        }
+		
+		void setRight(FluidCell *neighbor);
+		void setLeft(FluidCell *neighbor);
+		void setTop(FluidCell *neighbor);
+		void setBottom(FluidCell *neighbor);
+		void transferMass(FluidCell *other, double m);
+		void setVelocity(double vx, double vy);
+		//CUDA_HOST_DEVICE void setVelocity(VelocityVector v);
+        CUDA_HOST_DEVICE void setVelocity(VelocityVector v) {
+            if (v.getMag() == 0.0) {
+                //std::cout << "zero vel dens: " << getDensity() << std::endl;
+            }
+            velocity = v;
+        }
+
+		//CUDA_HOST_DEVICE VelocityVector getVelocity();
+		CUDA_HOST_DEVICE VelocityVector getVelocity() {
+            // return VelocityVector(0,1);
+            return velocity;
+        }
+
+		void refine();
+		//CUDA_HOST_DEVICE bool hasChildren();
+        CUDA_HOST_DEVICE bool hasChildren() {
+            return ((nw != nullptr) || (ne != nullptr) || (sw != nullptr) || (se != nullptr));
+        }
+
+		//CUDA_HOST_DEVICE void absorbChildProps();
+        CUDA_HOST_DEVICE __inline__ void absorbChildProps() {
+            if (isLeaf()) return;
+            FluidCell *children[4] {nw, ne, sw, se};
+            double totMass = 0;
+            double tote = 0;
+            double totE = 0;
+            double totFusE = 0;
+            double avgX = 0;
+            double avgY = 0;
+            double avgZ = 0;
+            double avgTemp = 0;
+            double avgPressure = 0;
+            double avgGravPotential = 0;
+
+            for (int i = 0; i < 4; i++) {
+                totMass += children[i]->getMass();
+                tote += children[i]->gete(false);
+                totE += children[i]->getE(false);
+                totFusE += children[i]->getFusionEnergy()*children[i]->getMass();
+                avgTemp += children[i]->getTemp(false);
+                avgPressure += children[i]->getPressure(false);
+                avgGravPotential += children[i]->getGravPotential();
+                avgX += children[i]->getX()*children[i]->getMass();
+                avgY += children[i]->getY()*children[i]->getMass();
+                avgZ += children[i]->getZ()*children[i]->getMass();
+            }
+
+            avgTemp /= 4;
+            avgPressure /= 4;
+            avgGravPotential /= 4;
+            tote /= 4;
+            totE /= 4;
+            totFusE /= 4;
+            avgX /= totMass;
+            avgY /= totMass;
+            avgZ /= totMass;
+
+            setMass(totMass);
+            sete(tote);
+            setE(totE);
+            setFusionEnergy(totFusE);
+            setTemp(avgTemp);
+            setPressure(avgPressure);
+            setGravPotential(avgGravPotential);
+            setX(avgX);
+            setY(avgY);
+            setZ(avgZ);
+        }
+
+		void coarsen();
+		//CUDA_HOST_DEVICE bool isLeaf();
+        CUDA_HOST_DEVICE bool isLeaf() {
+            return !(hasChildren());
+        }
+
+		FluidCell *nw, *ne, *sw, *se;
+        FluidCell *parent;
+        uint32_t depth, index;
+        VelocityVector newVelocity;
+        VelocityVector newVelocityx, newVelocityy;
+        double newMass, newE;
+        double newMassx, newMassy, newEx, newEy;
+        float newX, newY, newZ;
+        float newXx, newXy, newYx, newYy, newZx, newZy;
+        float massODs, EODs; // overdraw scale
+        bool shouldRefine = false;
+        bool shouldCoarsen = false;
+        bool refinedThisStep = false;
+        double PG = 0;
+    private:
+        double mass, e, E;
+        double size, density, temperature, pressure, gravPotential, width, height, fusionE;
+        uint degenerate;
+        int row, col;
+        VelocityVector velocity;
+        Neighbors neighbors;
+        float hydrogen, helium, metals;
+	
+};
+
 class Source;
 class FluidGrid;
 class Star;
 class Simulator;
 
-extern "C" void launch_advect_kernel(int blocks, int threads, std::vector<FluidCell*> leaves, int step, bool& minSizeSmall, double minSize, float maxFracTraveled, long double& thisMaxDensity, long double& maxDensity, long double& totMass, double& maxV, float dt);  
+extern "C" void launch_advect_kernel(int blocks, int threads, std::vector<FluidCell*> leaves, int step, bool& minSizeSmall, double minSize, float maxFracTraveled, double& thisMaxDensity, double& maxDensity, double& totMass, double& maxV, float dt);  
 
 /*__global__ void advect_kernel(std::vector<FluidCell*> leaves, bool& minSizeSmall, double minSize, float maxFracTraveled, double& thisMaxDensity, double& maxDensity, double& maxV, float dt);
 __global__ void advect_kernel2(std::vector<FluidCell*> leaves);
