@@ -129,6 +129,11 @@ void FluidCell::refine() {
 	refinedThisStep = true;
 	if (hasChildren()) return;
 
+	cudaMallocManaged(&nw, sizeof(FluidCell));
+	cudaMallocManaged(&ne, sizeof(FluidCell));
+	cudaMallocManaged(&sw, sizeof(FluidCell));
+	cudaMallocManaged(&se, sizeof(FluidCell));
+
 	nw = new FluidCell(this, depth+1, (index << 2) | 0, mass/4, width/2, height/2, temperature, hydrogen, helium, metals);
 	nw->setGravPotential(gravPotential);
 	ne = new FluidCell(this, depth+1, (index << 2) | 1, mass/4, width/2, height/2, temperature, hydrogen, helium, metals);
@@ -186,7 +191,7 @@ class Star {
 		// rotation == surface velocity
 	    }
 
-	void placeInGrid(double x, double y, std::vector<FluidCell*> leaves, double width, double height) {
+	void placeInGrid(double x, double y, std::vector<FluidCell*,CudaAllocator<FluidCell*>> leaves, double width, double height) {
 		for (int i = 0; i < leaves.size(); i++) {
 			// x and y are offsets from center
 			FluidCell *cell = leaves[i];
@@ -341,6 +346,7 @@ class Star {
 class FluidGrid {
     public:
         FluidGrid(double width, double height, int startDepth, float dt): width(width), height(height), dt(dt) {
+			cudaMallocManaged(&root, sizeof(FluidCell));
             root = new FluidCell(nullptr, 0, 0, 10, width, height, 1, 0.8, 0.15, 0.05);
             int numCells = refineGridtoDepth(root, 0, startDepth);
             assignIDs(root, 0, 0);
@@ -348,14 +354,14 @@ class FluidGrid {
             updateLeafCells();
             setNeighbors();
 
-		for (int i = 0; i < leafCells.size(); i++) {
-			leafCells[i]->setMass(1e-8*leafCells[i]->getSize());
-			leafCells[i]->setTemp(10);
-		}
-		
-		Star *s1 = new Star(1.0, 6e8, 0);
+			for (int i = 0; i < leafCells.size(); i++) {
+				leafCells[i]->setMass(1e-8*leafCells[i]->getSize());
+				leafCells[i]->setTemp(10);
+			}
+			
+			Star *s1 = new Star(1.0, 6e8, 0);
 
-		s1->placeInGrid(0, 0, leafCells, width, height);
+			s1->placeInGrid(0, 0, leafCells, width, height);
 			
             double mass, temp;
             // maxV = 0;
@@ -1309,7 +1315,7 @@ class FluidGrid {
             }
 
             FluidCell *neighbors[4] = {cellT, cellB, cellL, cellR};
-            std::vector<FluidCell *> realNeighbs;
+            std::vector<FluidCell *,CudaAllocator<FluidCell *>> realNeighbs;
             bool island = true;
             bool willJump = false;
             for (int i = 0; i < 4; i++) {
@@ -1450,15 +1456,15 @@ class FluidGrid {
 
         void freeGrid() {
             for (int i = 0; i < leafCells.size(); i++) {
-                free(leafCells[i]);
+                cudaFree(leafCells[i]);
             }
         }
 
-        std::vector<FluidCell*> getLeafCells() {
+        std::vector<FluidCell*,CudaAllocator<FluidCell *>> getLeafCells() {
             return leafCells;
         }
         
-
+	
     private:
         int maxDepth = 8;
         int minDepth = 3;
@@ -1473,12 +1479,12 @@ class FluidGrid {
         double maxV;
         double minSize; // minimum side length
         // max fraction of a cell traveled in the grid
-        double maxFracTraveled, avgFracTraveled; 
+        float maxFracTraveled, avgFracTraveled; 
         float dt;
         float T = 0;
-        FluidCell *root;
+        FluidCell *root = nullptr;
         std::map<uint64_t,FluidCell*> idToCell;
-        std::vector<FluidCell*> leafCells;
+        std::vector<FluidCell*,CudaAllocator<FluidCell*>> leafCells;
         double maxDensity;
         double totMass, tote;
 };
@@ -1514,10 +1520,10 @@ class Simulator {
             double thisMinGP = 0;
             double thisMaxe = 0;
             double thisMaxFusion = 0;
-	    double thisMaxPG = 0;
+			double thisMaxPG = 0;
             SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
             SDL_RenderClear(renderer);
-            std::vector<FluidCell *> leaves = grid->getLeafCells();
+            std::vector<FluidCell *,CudaAllocator<FluidCell *>> leaves = grid->getLeafCells();
             for (int i = 0; i < leaves.size(); i++) {
 
                 FluidCell *cell = leaves[i];

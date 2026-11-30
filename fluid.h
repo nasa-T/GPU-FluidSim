@@ -675,8 +675,26 @@ class Source;
 class FluidGrid;
 class Star;
 class Simulator;
+//: public std::allocator<T>
+template <typename T> class CudaAllocator {
+	public:
+		using value_type = T;
+		
+		T* allocate(std::size_t n) {
+			T* p = nullptr;
+			if (n > 0) {
+				cudaMallocManaged(&p, sizeof(T)*n);
+			}
+			return p;
+		}
 
-extern "C" void launch_advect_kernel(int blocks, int threads, std::vector<FluidCell*> leaves, int step, bool& minSizeSmall, double minSize, float maxFracTraveled, double& thisMaxDensity, double& maxDensity, double& totMass, double& maxV, float dt);  
+		void deallocate(T *p, std::size_t n) {
+			cudaFree(p);
+		}
+		
+};
+
+extern "C" void launch_advect_kernel(int blocks, int threads, std::vector<FluidCell*,CudaAllocator<FluidCell*>> leaves, int step, bool& minSizeSmall, double minSize, float& maxFracTraveled, double& thisMaxDensity, double& maxDensity, double& totMass, double& maxV, float dt);  
 
 /*__global__ void advect_kernel(std::vector<FluidCell*> leaves, bool& minSizeSmall, double minSize, float maxFracTraveled, double& thisMaxDensity, double& maxDensity, double& maxV, float dt);
 __global__ void advect_kernel2(std::vector<FluidCell*> leaves);

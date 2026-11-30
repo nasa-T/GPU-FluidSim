@@ -72,7 +72,7 @@ __device__ double getFlux2(FluidCell *cell, double dist, double boundary, double
 	return flux;
 }
 
-__global__ void advect_kernel(std::vector<FluidCell*> leaves, bool& minSizeSmall, double minSize, float maxFracTraveled, double& thisMaxDensity, double& maxDensity, double& maxV, float dt) {
+__global__ void advect_kernel(std::vector<FluidCell*,CudaAllocator<FluidCell*>> leaves, bool& minSizeSmall, double minSize, float& maxFracTraveled, double& thisMaxDensity, double& maxDensity, double& maxV, float dt) {
 	int workIdx = threadIdx.x + blockIdx.x * blockDim.x;
 	
 	if (workIdx < leaves.size()) {
@@ -496,7 +496,7 @@ __global__ void advect_kernel(std::vector<FluidCell*> leaves, bool& minSizeSmall
 	}
 }
 
-__global__ void advect_kernel2(std::vector<FluidCell*> leaves) {
+__global__ void advect_kernel2(std::vector<FluidCell*,CudaAllocator<FluidCell*>> leaves) {
 	int workIdx = threadIdx.x + blockIdx.x * blockDim.x;
 	
 	if (workIdx < leaves.size()) {
@@ -515,7 +515,7 @@ __global__ void advect_kernel2(std::vector<FluidCell*> leaves) {
 	}
 }
 
-__global__ void advect_kernel3(std::vector<FluidCell*> leaves, bool& minSizeSmall, double minSize, double& thisMaxDensity, double& maxDensity, float dt) {
+__global__ void advect_kernel3(std::vector<FluidCell*,CudaAllocator<FluidCell*>> leaves, bool& minSizeSmall, double minSize, double& thisMaxDensity, double& maxDensity, float dt) {
 	int workIdx = threadIdx.x + blockIdx.x * blockDim.x;
 	
 	if (workIdx < leaves.size()) {
@@ -870,7 +870,7 @@ __global__ void advect_kernel3(std::vector<FluidCell*> leaves, bool& minSizeSmal
 	}
 }
 
-__global__ void advect_kernel4(std::vector<FluidCell*> leaves, double& totMass) {
+__global__ void advect_kernel4(std::vector<FluidCell*,CudaAllocator<FluidCell*>> leaves, double& totMass) {
 	int workIdx = threadIdx.x + blockIdx.x * blockDim.x;
 	
 	if (workIdx < leaves.size()) {
@@ -909,7 +909,7 @@ __global__ void advect_kernel4(std::vector<FluidCell*> leaves, double& totMass) 
 	}
 }
 
-void launch_advect_kernel(int blocks, int threads, std::vector<FluidCell*> leaves, int step, bool& minSizeSmall, double minSize, float maxFracTraveled, double& thisMaxDensity, double& maxDensity, double& totMass, double& maxV, float dt) {
+void launch_advect_kernel(int blocks, int threads, std::vector<FluidCell*,CudaAllocator<FluidCell*>> leaves, int step, bool& minSizeSmall, double minSize, float& maxFracTraveled, double& thisMaxDensity, double& maxDensity, double& totMass, double& maxV, float dt) {
 	if (step == 1) {
 		advect_kernel<<<blocks, threads>>>(leaves, minSizeSmall, minSize, maxFracTraveled, thisMaxDensity, maxDensity, maxV, dt);
 	} else if (step == 2) {
